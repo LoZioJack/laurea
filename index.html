@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Minigiochi in Successione</title>
+    <!-- Importiamo Tailwind CSS per la grafica rapida -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Evita il rimbalzo su mobile e nasconde la scrollbar */
+        body { margin: 0; overscroll-behavior-y: none; }
+        ::-webkit-scrollbar { display: none; }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 flex justify-center min-h-screen font-sans text-slate-100 selection:bg-indigo-500">
+
+    <!-- Contenitore principale: simula lo schermo mobile (max-w-md) ed è alto tutto lo schermo (h-[100dvh]) -->
+    <main class="w-full max-w-md bg-slate-800 relative shadow-2xl flex flex-col h-[100dvh] overflow-hidden">
+        
+        <!-- Header -->
+        <header class="p-5 text-center border-b border-slate-700 bg-slate-800 z-10 flex-shrink-0">
+            <h1 class="text-xl font-bold text-indigo-400 tracking-wider uppercase" id="game-title">La Sfida</h1>
+            <div class="w-full bg-slate-700 h-1.5 mt-3 rounded-full overflow-hidden">
+                <div id="progress-bar" class="bg-indigo-500 h-full transition-all duration-500 w-0"></div>
+            </div>
+        </header>
+
+        <!-- Area di Gioco (dove verranno caricati i minigiochi) -->
+        <section id="game-area" class="flex-1 p-5 flex flex-col justify-center items-center relative overflow-y-auto fade-in">
+            <!-- Il contenuto dinamico andrà qui -->
+        </section>
+
+        <!-- Popup Modale (Nascosto di default) -->
+        <div id="popup-overlay" class="absolute inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-6 hidden opacity-0 transition-opacity duration-300">
+            <div class="bg-slate-800 border border-indigo-500/30 p-6 rounded-2xl shadow-2xl text-center max-w-sm w-full transform scale-95 transition-transform duration-300" id="popup-box">
+                <div class="text-4xl mb-4">✨</div>
+                <h2 class="text-2xl font-bold mb-2 text-white" id="popup-title">Ottimo lavoro!</h2>
+                <p id="popup-message" class="text-slate-300 mb-6 italic">"Questo è il primo indizio segreto..."</p>
+                <button onclick="nextGame()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-6 rounded-xl transition-colors shadow-lg shadow-indigo-600/20 active:scale-95">
+                    Prosegui
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // Configurazione dei minigiochi
+        const gamesList = [
+            {
+                title: "Inizio",
+                render: () => `
+                    <div class="text-center w-full fade-in flex flex-col items-center justify-center h-full">
+                        <div class="text-8xl mb-6 animate-bounce">🎓</div>
+                        <h2 class="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-purple-400 mb-4">Congratulazioni!</h2>
+                        <p class="text-slate-300 text-lg mb-8 leading-relaxed">
+                            Non spegnere subito il cervello perché per conoscere il tuo regalo dovrai usarlo.<br><br><span class="font-bold text-white">Sei pronta?</span>
+                        </p>
+                        <button onclick="startChallenge()" class="w-full bg-indigo-600 text-white font-bold py-4 rounded-xl hover:bg-indigo-500 active:scale-95 transition-all shadow-lg shadow-indigo-600/20 text-xl">
+                            Sono pronta!
+                        </button>
+                    </div>
+                `,
+                popupText: "Che la sfida abbia inizio!"
+            },
+            {
+                title: "Cosa potrà mai essere?",
+                render: () => {
+                    // Avvia l'ascolto delle gesture appena la griglia viene caricata
+                    setTimeout(initWordSearchEvents, 0);
+
+                    // Griglia generata con la nuova matrice 13x13 (algoritmo matematico perfetto)
+                    const gridLetters = [
+                        ['M','A','T','R','I','M','O','N','I','O','A','P','S'],
+                        ['O','L','L','E','I','O','I','G','F','O','T','O','P'],
+                        ['C','O','N','C','E','R','T','O','E','R','A','M','R'],
+                        ['A','S','E','R','P','R','O','S','B','L','U','E','P'],
+                        ['I','N','S','I','E','M','E','O','R','U','T','U','F'],
+                        ['O','T','E','R','G','E','S','L','A','V','O','R','O'],
+                        ['W','E','E','K','E','N','D','O','R','T','A','E','T'],
+                        ['O','T','N','A','C','N','I','A','N','E','L','L','O'],
+                        ['V','I','A','G','G','I','O','A','M','E','N','I','C'],
+                        ['O','S','I','R','R','O','S','T','R','U','C','C','O'],
+                        ['G','I','O','S','T','R','A','I','X','A','T','A','R'],
+                        ['E','R','I','T','R','A','P','C','E','N','A','A','L'],
+                        ['A','E','R','E','O','A','V','A','L','I','G','I','A']
+                    ];
+                    
+                    // Aggiunto id="word-grid" e "touch-none" per evitare che la pagina scrolli mentre si gioca
+                    let gridHtml = '<div id="word-grid" class="grid gap-[2px] mb-6 w-full max-w-sm mx-auto px-1 touch-none" style="grid-template-columns: repeat(13, minmax(0, 1fr));">';
+                    for(let r=0; r<gridLetters.length; r++) {
+                        for(let c=0; c<gridLetters[r].length; c++) {
+                            // Rimossa l'animazione di scale e aggiunto "word-cell" per identificare le lettere
+                            gridHtml += `<div class="word-cell aspect-square bg-white text-slate-800 rounded-full flex items-center justify-center font-bold cursor-pointer transition-colors duration-100 border border-slate-300 shadow-sm text-[9px] sm:text-[11px] select-none uppercase">${gridLetters[r][c]}</div>`;
+                        }
+                    }
+                    gridHtml += '</div>';
+
+                    return `
+                        <div class="text-center w-full">
+                            <h2 class="text-2xl font-bold mb-2">Crucipuzzle</h2>
+                            <p class="text-slate-300 mb-6 text-sm">Seleziona le parole nascoste per evidenziarle. Le lettere <b class="text-white">rimanenti</b> formeranno la frase segreta!</p>
+                            ${gridHtml}
+                            <input type="text" id="answer-input" class="w-full bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 mb-4 text-center text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 uppercase" placeholder="Scrivi la frase segreta...">
+                            <button onclick="checkAnswer1()" class="w-full bg-indigo-600 text-white font-bold py-3 rounded-xl hover:bg-indigo-500 active:scale-95 transition-all shadow-lg shadow-indigo-600/20">
+                                Verifica
+                            </button>
+                            <p id="error-msg" class="text-red-400 font-bold text-md mt-3 hidden">Ritenta!</p>
+                        </div>
+                    `;
+                },
+                popupText: "Congratulazioni!"
+            },
+            {
+                title: "Sei pronta?",
+                render: () => `
+                    <div class="text-center w-full h-full flex flex-col items-center justify-center">
+                        <h2 class="text-2xl font-bold mb-2">Test di velocità</h2>
+                        <p class="text-slate-300 mb-8 text-sm">Tocca il pulsante rosso il più velocemente possibile!</p>
+                        
+                        <div class="relative w-full h-48 bg-slate-700/30 rounded-2xl border border-slate-600 overflow-hidden" id="click-area">
+                            <button id="target-btn" onclick="hitTarget()" class="absolute w-16 h-16 bg-red-500 rounded-full shadow-[0_0_15px_rgba(239,68,68,0.5)] active:scale-90 transition-transform flex items-center justify-center font-bold text-white" style="top: 10px; left: 10px;">
+                                0/5
+                            </button>
+                        </div>
+                    </div>
+                `,
+                popupText: "Sei veloce! Ricorda: la fretta spesso è nemica, ma non in questo caso."
+            },
+            {
+                title: "Prepara la valigia",
+                render: () => {
+                    setTimeout(renderSuitcaseGame, 0);
+                    return `
+                        <div class="text-center w-full flex flex-col items-center">
+                            <h2 class="text-2xl font-bold mb-2">Prepara i bagagli</h2>
+                            <p class="text-slate-300 mb-6 text-sm">Scegli l'oggetto giusto da portare. Attenta: se sbagli, dovrai svuotarla e ricominciare!</p>
+                            <div class="text-8xl mb-8 animate-bounce transition-transform duration-300" id="suitcase-emoji">🧳</div>
+                            <div id="suitcase-options" class="w-full flex flex-col gap-4">
+                                <!-- I bottoni verranno inseriti qui dinamicamente -->
+                            </div>
+                        </div>
+                    `;
+                },
+                popupText: "Valigia pronta"
+            },
+            {
+                title: "La Destinazione",
+                render: () => {
+                    setTimeout(resetCrossword, 0); // Inizializza il cruciverba
+                    return `
+                        <div class="text-center w-full flex flex-col h-full items-center">
+                            <h2 class="text-2xl font-bold mb-1">Cruciverba Finale</h2>
+                            <p class="text-slate-300 mb-4 text-xs">Risolvi gli indizi. La colonna grigia svelerà la meta del viaggio!</p>
+                            
+                            <div id="crossword-container" class="w-full flex flex-col items-center flex-1 justify-between">
+                                <!-- Griglia e controlli inseriti qui via JS -->
+                            </div>
+                        </div>
+                    `;
+                },
+                popupText: "ANDIAMO A LONDRA!"
+            },
+            {
+                title: "Finale",
+                render: () => `
+                    <div class="text-center w-full fade-in flex flex-col items-center justify-center h-full">
+                        <div class="text-8xl mb-6 animate-bounce">✈️</div>
+                        <h2 class="text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-indigo-400 mb-4">Congratulazioni!</h2>
+                        <p class="text-slate-300 text-lg mb-2">Hai risolto tutti gli enigmi.</p>
+                        <p class="text-slate-100 font-bold text-2xl mt-4 bg-indigo-600 px-6 py-3 rounded-xl shadow-lg">ANDIAMO A LONDRA!</p>
+                    </div>
+                `,
+                popupText: "" // Nessun popup alla fine
+            }
+        ];
+
+        let currentGameIndex = 0;
+        let clickCount = 0;
+
+        // Variabili per il Gioco 3 (Valigia)
+        let currentPairIndex = 0;
+        const suitcasePairs = [
+            { correct: "Passaporto", wrong: "Carta d'Identità" },
+            { correct: "Adattatore universale", wrong: "Presa italiana" },
+            { correct: "Carta di credito", wrong: "Contanti (Euro)" },
+            { correct: "Ombrello", wrong: "Crema solare" },
+            { correct: "Sneakers da città", wrong: "Infradito" },
+            { correct: "Giacca o felpa", wrong: "Costume da bagno" },
+            { correct: "Cuscino per aereo", wrong: "Tenda da campeggio" }
+        ];
+
+        // Variabili per il Gioco 4 (Cruciverba)
+        const crosswordData = [
+            { answer: "ACROPOLI", clue: "La rocca di Atene su cui sorge il Partenone.", offset: 6 },
+            { answer: "BIGBEN", clue: "L'orologio (o meglio, la celebre campana) simbolo del Regno Unito.", offset: 1 },
+            { answer: "DUBAI", clue: "L'emirato arabo famoso per avere il grattacielo più alto del mondo.", offset: 6 },
+            { answer: "EIFFEL", clue: "L'ingegnere che ha dato il nome alla torre simbolo di Parigi.", offset: 5 },
+            { answer: "TAJMAHAL", clue: "L'immenso e celebre mausoleo bianco di marmo in India.", offset: 5 },
+            { answer: "AMSTERDAM", clue: "La capitale europea famosa per i tulipani e i canali.", offset: 5 },
+            { answer: "HOLLYWOOD", clue: "La collina di Los Angeles con la scritta bianca gigante.", offset: 5 },
+            { answer: "BAHAMAS", clue: "Le isole dei Caraibi dove si può fare il bagno con i maialini nuotatori.", offset: 5 },
+            { answer: "CENTRALPARK", clue: "L'immenso polmone verde incastonato nel centro di Manhattan.", offset: 0 },
+            { answer: "TOKYO", clue: "La caotica e luminosa metropoli asiatica con l'incrocio di Shibuya.", offset: 5 },
+            { answer: "CANYON", clue: "Il \"Grand\" e immenso precipizio roccioso scavato in Arizona.", offset: 4 },
+            { answer: "MADRID", clue: "La capitale della Spagna famosa per il museo del Prado.", offset: 4 },
+            { answer: "PETRA", clue: "La suggestiva città antica interamente scavata nella roccia in Giordania.", offset: 3 },
+            { answer: "MACHUPICCHU", clue: "L'antica e misteriosa città Inca sulle Ande peruviane.", offset: 5 }
+        ];
+        let solvedWords = [];
+        let currentCrosswordIndex = -1;
+
+        // Elementi DOM
+        const gameArea = document.getElementById('game-area');
+        const gameTitle = document.getElementById('game-title');
+        const progressBar = document.getElementById('progress-bar');
+        const popupOverlay = document.getElementById('popup-overlay');
+        const popupMessage = document.getElementById('popup-message');
+        const popupBox = document.getElementById('popup-box');
+        const popupTitle = document.getElementById('popup-title');
+
+        // Inizializza il gioco
+        function initGame() {
+            loadGame(0);
+        }
+
+        // Carica un livello specifico
+        function loadGame(index) {
+            if (index >= gamesList.length) return;
+            
+            const game = gamesList[index];
+            
+            // Gestione del titolo dinamico (non scrive Livello 1 per l'inizio o Livello X alla fine)
+            if (index === 0) {
+                gameTitle.innerText = "🎓 La Sfida";
+            } else if (index === gamesList.length - 1) {
+                gameTitle.innerText = "🏆 Traguardo";
+            } else {
+                gameTitle.innerText = `Livello ${index}: ${game.title}`;
+            }
+            
+            // Aggiorna progress bar
+            const progress = (index / (gamesList.length - 1)) * 100;
+            progressBar.style.width = `${progress}%`;
+
+            // Renderizza l'HTML del gioco
+            gameArea.innerHTML = game.render();
+
+            // Resetta l'animazione di fade
+            gameArea.classList.remove('fade-in');
+            void gameArea.offsetWidth; // Trigger reflow
+            gameArea.classList.add('fade-in');
+
+            // I nuovi indici per i giochi:
+            if(index === 2) resetGame2(); // Riflessi
+            if(index === 3) resetGame3(); // Valigia
+            // Il gioco 4 (Cruciverba) ha il suo timeout nel render()
+        }
+
+        // Mostra il popup di transizione
+        function showPopup() {
+            const game = gamesList[currentGameIndex];
+            
+            if(game.popupText === "Che la sfida abbia inizio!") {
+                popupTitle.innerText = "Benvenuta!";
+                popupMessage.innerText = game.popupText;
+            } else if(game.popupText === "Congratulazioni!") {
+                popupTitle.innerText = "Hai capito bene!";
+                popupMessage.innerText = "Inizia ad organizzarti con le ferie...";
+            } else if(game.popupText === "Valigia pronta") {
+                popupTitle.innerText = "Valigia chiusa!";
+                popupMessage.innerText = "Pronta a scoprire la destinazione?";                
+            } else if (game.popupText === "ANDIAMO A LONDRA!") {
+                popupTitle.innerText = "Destinazione Svelata!";
+                popupMessage.innerHTML = `<span class="text-2xl text-yellow-400 font-bold">${game.popupText}</span>`;
+            } else {
+                popupTitle.innerText = "Ottimo lavoro!";
+                popupMessage.innerText = game.popupText;
+            }
+            
+            popupOverlay.classList.remove('hidden');
+            setTimeout(() => {
+                popupOverlay.classList.remove('opacity-0');
+                popupBox.classList.remove('scale-95');
+                popupBox.classList.add('scale-100');
+            }, 10);
+        }
+
+        // Nascondi popup e vai al prossimo gioco
+        function nextGame() {
+            popupOverlay.classList.add('opacity-0');
+            popupBox.classList.remove('scale-100');
+            popupBox.classList.add('scale-95');
+            
+            setTimeout(() => {
+                popupOverlay.classList.add('hidden');
+                currentGameIndex++;
+                loadGame(currentGameIndex);
+            }, 300);
+        }
+
+        /* --- LOGICA DEI MINIGIOCHI --- */
+
+        // Schermata Iniziale
+        function startChallenge() {
+            showPopup();
+        }
+
+        // Gioco 1: Crucipuzzle (Gestione Swipe/Drag)
+        let isWordDragging = false;
+        let wordDragMode = null; // 'select' per colorare di giallo, 'deselect' per sbiancare
+        let lastWordCell = null;
+
+        function initWordSearchEvents() {
+            const grid = document.getElementById('word-grid');
+            if (!grid) return;
+
+            // Reset stato
+            isWordDragging = false;
+            wordDragMode = null;
+            lastWordCell = null;
+
+            // --- Gestione Mobile (Touch) ---
+            grid.addEventListener('touchstart', (e) => {
+                e.preventDefault(); // Previene lo scroll della pagina
+                const touch = e.touches[0];
+                const cell = document.elementFromPoint(touch.clientX, touch.clientY);
+                startWordDrag(cell);
+            }, { passive: false });
+
+            grid.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (!isWordDragging) return;
+                const touch = e.touches[0];
+                const cell = document.elementFromPoint(touch.clientX, touch.clientY);
+                continueWordDrag(cell);
+            }, { passive: false });
+
+            grid.addEventListener('touchend', stopWordDrag);
+
+            // --- Gestione Desktop (Mouse) ---
+            grid.addEventListener('mousedown', (e) => startWordDrag(e.target));
+            grid.addEventListener('mouseover', (e) => {
+                if (isWordDragging) continueWordDrag(e.target);
+            });
+            document.addEventListener('mouseup', stopWordDrag);
+        }
+
+        function startWordDrag(cell) {
+            if (!cell || !cell.classList.contains('word-cell')) return;
+            isWordDragging = true;
+            // Capisce se stiamo selezionando o deselezionando in base alla prima cella cliccata
+            wordDragMode = cell.classList.contains('bg-white') ? 'select' : 'deselect';
+            lastWordCell = cell;
+            applyWordToggle(cell);
+        }
+
+        function continueWordDrag(cell) {
+            if (!cell || !cell.classList.contains('word-cell')) return;
+            if (cell === lastWordCell) return; // Evita di "friggere" sulla stessa cella
+            lastWordCell = cell;
+            applyWordToggle(cell);
+        }
+
+        function stopWordDrag() {
+            isWordDragging = false;
+            lastWordCell = null;
+        }
+
+        function applyWordToggle(cell) {
+            if (wordDragMode === 'select') {
+                cell.classList.remove('bg-white', 'text-slate-800', 'border-slate-300');
+                cell.classList.add('bg-yellow-400', 'text-slate-900', 'border-yellow-500');
+            } else {
+                cell.classList.remove('bg-yellow-400', 'text-slate-900', 'border-yellow-500');
+                cell.classList.add('bg-white', 'text-slate-800', 'border-slate-300');
+            }
+        }
+
+        function checkAnswer1() {
+            const inputVal = document.getElementById('answer-input').value;
+            const normalizedInput = inputVal.toLowerCase().replace(/\s+/g, '');
+            const errorMsg = document.getElementById('error-msg');
+            
+            if (normalizedInput === 'preparalavaligia') {
+                errorMsg.classList.add('hidden');
+                showPopup();
+            } else {
+                errorMsg.classList.remove('hidden');
+                const inputEl = document.getElementById('answer-input');
+                inputEl.style.transform = 'translateX(10px)';
+                setTimeout(() => inputEl.style.transform = 'translateX(-10px)', 100);
+                setTimeout(() => inputEl.style.transform = 'translateX(10px)', 200);
+                setTimeout(() => inputEl.style.transform = 'translateX(0)', 300);
+            }
+        }
+
+        // Gioco 2: Riflessi
+        function resetGame2() {
+            clickCount = 0;
+        }
+
+        function hitTarget() {
+            clickCount++;
+            const btn = document.getElementById('target-btn');
+            const area = document.getElementById('click-area');
+            
+            btn.innerText = `${clickCount}/5`;
+
+            if (clickCount >= 5) {
+                showPopup();
+            } else {
+                const maxX = area.clientWidth - btn.clientWidth;
+                const maxY = area.clientHeight - btn.clientHeight;
+                const randomX = Math.floor(Math.random() * maxX);
+                const randomY = Math.floor(Math.random() * maxY);
+                btn.style.left = `${randomX}px`;
+                btn.style.top = `${randomY}px`;
+            }
+        }
+
+        // Gioco 3: La Valigia
+        function resetGame3() {
+            currentPairIndex = 0;
+        }
+
+        function renderSuitcaseGame() {
+            const container = document.getElementById('suitcase-options');
+            if (!container) return;
+            if (currentPairIndex >= suitcasePairs.length) return;
+
+            const pair = suitcasePairs[currentPairIndex];
+            const isCorrectLeft = Math.random() > 0.5;
+
+            const correctBtn = `<button onclick="checkSuitcaseAnswer(true)" class="flex-1 bg-slate-700 hover:bg-indigo-600 text-white font-bold py-5 px-3 rounded-xl transition-all border border-slate-600 shadow-md text-sm sm:text-base active:scale-95 leading-snug flex items-center justify-center text-center break-words">${pair.correct}</button>`;
+            const wrongBtn = `<button onclick="checkSuitcaseAnswer(false)" class="flex-1 bg-slate-700 hover:bg-indigo-600 text-white font-bold py-5 px-3 rounded-xl transition-all border border-slate-600 shadow-md text-sm sm:text-base active:scale-95 leading-snug flex items-center justify-center text-center break-words">${pair.wrong}</button>`;
+
+            let buttonsHtml = isCorrectLeft ? correctBtn + wrongBtn : wrongBtn + correctBtn;
+
+            container.innerHTML = `
+                <div class="flex gap-3 w-full fade-in">
+                    ${buttonsHtml}
+                </div>
+                <div class="mt-6 flex justify-center space-x-2">
+                    ${suitcasePairs.map((_, i) => `
+                        <div class="w-2.5 h-2.5 rounded-full transition-colors duration-300 ${i < currentPairIndex ? 'bg-indigo-500' : (i === currentPairIndex ? 'bg-yellow-400 animate-pulse' : 'bg-slate-600')}"></div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function checkSuitcaseAnswer(isCorrect) {
+            const container = document.getElementById('suitcase-options');
+            const suitcase = document.getElementById('suitcase-emoji');
+            
+            if (isCorrect) {
+                suitcase.style.transform = 'scale(1.2)';
+                setTimeout(() => suitcase.style.transform = 'scale(1)', 200);
+
+                currentPairIndex++;
+                if (currentPairIndex >= suitcasePairs.length) {
+                    showPopup();
+                } else {
+                    renderSuitcaseGame();
+                }
+            } else {
+                container.style.transform = 'translateX(10px)';
+                setTimeout(() => container.style.transform = 'translateX(-10px)', 100);
+                setTimeout(() => container.style.transform = 'translateX(10px)', 200);
+                setTimeout(() => container.style.transform = 'translateX(0)', 300);
+                
+                suitcase.innerText = '💥'; 
+                suitcase.classList.remove('animate-bounce');
+                
+                setTimeout(() => {
+                    suitcase.innerText = '🧳';
+                    suitcase.classList.add('animate-bounce');
+                    currentPairIndex = 0;
+                    renderSuitcaseGame();
+                }, 600);
+            }
+        }
+
+        // Gioco 4: Cruciverba
+        function resetCrossword() {
+            solvedWords = new Array(crosswordData.length).fill(false);
+            pickNextCrosswordClue();
+        }
+
+        function pickNextCrosswordClue() {
+            const unsolved = [];
+            for(let i=0; i<solvedWords.length; i++) {
+                if(!solvedWords[i]) unsolved.push(i);
+            }
+            if(unsolved.length === 0) {
+                // Finito
+                renderCrosswordGrid(); // render finale
+                setTimeout(() => showPopup(), 600);
+                return;
+            }
+            const randomIdx = Math.floor(Math.random() * unsolved.length);
+            currentCrosswordIndex = unsolved[randomIdx];
+            renderCrosswordGrid();
+        }
+
+        function renderCrosswordGrid() {
+            const container = document.getElementById('crossword-container');
+            if (!container) return;
+
+            let gridHtml = '<div class="grid gap-[1px] mb-4 w-full mx-auto" style="grid-template-columns: repeat(16, minmax(0, 1fr));">';
+
+            for(let r=0; r<crosswordData.length; r++) {
+                const rowData = crosswordData[r];
+                for(let c=0; c<16; c++) {
+                    const isActiveBox = c >= rowData.offset && c < rowData.offset + rowData.answer.length;
+                    
+                    if (isActiveBox) {
+                        const isTargetCol = c === 6; // Colonna 6 è quella gialla che formerà la parola
+                        const isSolved = solvedWords[r];
+                        const isCurrentClue = r === currentCrosswordIndex && !isSolved;
+                        const letter = isSolved ? rowData.answer[c - rowData.offset] : '';
+
+                        let bgClass = '';
+                        if (isSolved) {
+                            bgClass = isTargetCol ? 'bg-yellow-400' : 'bg-white';
+                        } else {
+                            if (isCurrentClue) bgClass = 'bg-indigo-100'; // Evidenzia riga attiva
+                            else if (isTargetCol) bgClass = 'bg-yellow-100/30';
+                            else bgClass = 'bg-slate-200';
+                        }
+
+                        const borderClass = isCurrentClue ? 'border-indigo-400 border-[1px]' : 'border-slate-400';
+                        const textClass = isSolved ? 'font-bold text-slate-900' : '';
+                        
+                        gridHtml += `<div class="aspect-square ${bgClass} ${textClass} rounded-[2px] flex items-center justify-center text-[8px] sm:text-[10px] shadow-sm border ${borderClass} transition-colors duration-300 uppercase">${letter}</div>`;
+                    } else {
+                        gridHtml += `<div></div>`; // Spazio vuoto invisibile
+                    }
+                }
+            }
+            gridHtml += '</div>';
+
+            // UI Indizio
+            let clueUI = '';
+            if (!solvedWords.every(v => v)) {
+                const currentData = crosswordData[currentCrosswordIndex];
+                clueUI = `
+                    <div class="bg-slate-700/80 p-3 w-full rounded-xl shadow-inner fade-in text-left border border-slate-600 max-w-sm mx-auto">
+                        <p class="text-xs sm:text-sm italic text-indigo-200 mb-3 leading-tight font-medium">"${currentData.clue}"</p>
+                        <div class="flex gap-2 w-full">
+                            <input type="text" id="crossword-input" class="w-full min-w-0 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500 uppercase text-xs sm:text-sm" placeholder="La tua risposta...">
+                            <button onclick="checkCrosswordAnswer()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-500 active:scale-95 transition-all shadow-md">OK</button>
+                        </div>
+                        <p id="crossword-error" class="text-red-400 text-xs mt-2 hidden font-bold text-center">Risposta errata, riprova!</p>
+                    </div>
+                `;
+            } else {
+                clueUI = `
+                    <div class="bg-indigo-600 p-4 w-full rounded-xl shadow-lg fade-in text-center max-w-sm mx-auto animate-pulse">
+                        <h3 class="text-xl font-bold text-yellow-300 uppercase tracking-widest">Risultato Perfetto!</h3>
+                    </div>
+                `;
+            }
+
+            container.innerHTML = gridHtml + clueUI;
+
+            // Premi Invio per confermare
+            const input = document.getElementById('crossword-input');
+            if (input) {
+                input.focus();
+                input.addEventListener('keypress', function (e) {
+                    if (e.key === 'Enter') {
+                        checkCrosswordAnswer();
+                    }
+                });
+            }
+        }
+
+        function checkCrosswordAnswer() {
+            if (currentCrosswordIndex === -1) return;
+
+            const inputEl = document.getElementById('crossword-input');
+            const errorEl = document.getElementById('crossword-error');
+            const inputVal = inputEl.value.toLowerCase().replace(/[^a-z]/g, ''); // Accetta solo lettere
+            const targetVal = crosswordData[currentCrosswordIndex].answer.toLowerCase();
+
+            if (inputVal === targetVal) {
+                solvedWords[currentCrosswordIndex] = true;
+                pickNextCrosswordClue(); 
+            } else {
+                errorEl.classList.remove('hidden');
+                inputEl.style.transform = 'translateX(5px)';
+                setTimeout(() => inputEl.style.transform = 'translateX(-5px)', 100);
+                setTimeout(() => inputEl.style.transform = 'translateX(5px)', 200);
+                setTimeout(() => inputEl.style.transform = 'translateX(0)', 300);
+                inputEl.value = '';
+                inputEl.focus();
+            }
+        }
+
+        // Avvio all'apertura
+        window.onload = initGame;
+
+    </script>
+</body>
+</html>
